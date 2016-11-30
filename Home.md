@@ -692,3 +692,28 @@ Prerequisite XML:
 </test>
 
 </suite>
+
+Layout:
+
+src:
+com.selenium.base: TestBase
+
+com.selenium.config:
+config.PROPERTIES
+OR.PROPERTIES
+
+com.selenium.listener:
+TestsListenerAdaptor
+
+com.selenium.TestCases:
+TestCase1
+TestCase2
+
+com.selenium.util:
+XLs_Reader.java
+
+com.selenium.xls:
+All Excel files
+
+testNG.xml
+Prerequisites.xml
