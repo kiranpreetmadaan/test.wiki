@@ -1,45 +1,24 @@
-Test SuiteBase:
+TestBase:
 
-package com.qtpselenium.suiteA;
-
-import org.testng.SkipException;
-import org.testng.annotations.BeforeSuite;
-
-import com.qtpselenium.base.TestBase;
-import com.qtpselenium.util.TestUtil;
-
-public class TestSuiteBase extends TestBase{
-    // check if the suite ex has to be skiped
-	@BeforeSuite
-	public void checkSuiteSkip() throws Exception{
-		initialize();
-		APP_LOGS.debug("Checking Runmode of Suite A");
-		if(!TestUtil.isSuiteRunnable(suiteXls, "A Suite")){
-			APP_LOGS.debug("Skipped Suite A as the runmode was set to NO");
-			throw new SkipException("RUnmode of Suite A set to no. So Skipping all tests in Suite A");
-		}
-		
-	}
-}
-
-BaseTest:
-
-package com.qtpselenium.zoho.project.base;
+package com.qtpselenium.base;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.net.URL;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
-import java.util.Date;
+import java.util.Hashtable;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
+
 import org.apache.commons.io.FileUtils;
+import org.apache.log4j.Logger;
+import org.openqa.selenium.Alert;
 import org.openqa.selenium.By;
-import org.openqa.selenium.JavascriptExecutor;
+import org.openqa.selenium.Keys;
 import org.openqa.selenium.OutputType;
 import org.openqa.selenium.TakesScreenshot;
 import org.openqa.selenium.WebDriver;
@@ -47,839 +26,322 @@ import org.openqa.selenium.WebElement;
 import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.firefox.FirefoxDriver;
 import org.openqa.selenium.ie.InternetExplorerDriver;
-import org.openqa.selenium.remote.DesiredCapabilities;
-import org.openqa.selenium.remote.RemoteWebDriver;
+import org.openqa.selenium.interactions.Actions;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
 import org.testng.Assert;
 
-import com.qtpselenium.zoho.project.util.ExtentManager;
-import com.relevantcodes.extentreports.ExtentReports;
-import com.relevantcodes.extentreports.ExtentTest;
-import com.relevantcodes.extentreports.LogStatus;
+import com.qtpselenium.util.ErrorUtil;
+import com.qtpselenium.util.Xls_Reader;
 
-public class BaseTest {
-	public WebDriver driver;
-	public Properties prop;
-	public Properties envProp;
-	public ExtentReports rep = ExtentManager.getInstance();
-	public ExtentTest test;
-	boolean gridRun=true;
-
-	public void init(){
-		//init the prop file
-		if(prop==null){
-			prop=new Properties();
-			envProp=new Properties();
-			try {
-				FileInputStream fs = new FileInputStream(System.getProperty("user.dir")+"//src//test//resources//projectconfig.properties");
-				prop.load(fs);
-				String env=prop.getProperty("env");
-				fs = new FileInputStream(System.getProperty("user.dir")+"//src//test//resources//"+env+".properties");
-				envProp.load(fs);
-			} catch (Exception e) {
-				// TODO Auto-generated catch block
-				e.printStackTrace();
-			}
-		}
-	}
+public class TestBase {
+	public static Logger APP_LOGS=null;
+	public static Properties CONFIG=null;
+	public static Properties OR=null;
+	public static Xls_Reader suiteXls=null;
+	public static Xls_Reader PreRequisites=null;
+	public static Xls_Reader Data_Entry_Test_Cases=null;
+	public static Xls_Reader programupload=null;
+	public static Xls_Reader dataentrystudents=null;
+	public static boolean isInitalized=false;
+	public static boolean isBrowserOpened=false;
+	public static Hashtable<String,String> sessionData = new Hashtable<String,String>();
+	public static WebDriver driver =null;
 	
-	public void openBrowser(String bType){
-		test.log(LogStatus.INFO, "Opening browser "+bType );
-		if(!gridRun){
-			if(bType.equals("Mozilla"))
-				driver=new FirefoxDriver();
-			else if(bType.equals("Chrome")){
-				System.setProperty("webdriver.chrome.driver", prop.getProperty("chromedriver_exe"));
-				driver=new ChromeDriver();
-			}
-			else if (bType.equals("IE")){
-				System.setProperty("webdriver.chrome.driver", prop.getProperty("iedriver_exe"));
-				driver= new InternetExplorerDriver();
-			}
-		}else{// grid run
+	
+	// initializing the Tests
+	public void initialize() throws Exception{
+		// logs
+		if(!isInitalized){
+		APP_LOGS = Logger.getLogger("devpinoyLogger");
+		// config
+		APP_LOGS.debug("Loading Property files");
+		CONFIG = new Properties();
+		FileInputStream ip = new FileInputStream(System.getProperty("user.dir")+"//src//com//qtpselenium//config/config.properties");
+		CONFIG.load(ip);
 			
-			DesiredCapabilities cap=null;
-			if(bType.equals("Mozilla")){
-				cap = DesiredCapabilities.firefox();
-				cap.setBrowserName("firefox");
-				cap.setJavascriptEnabled(true);
-				cap.setPlatform(org.openqa.selenium.Platform.WINDOWS);
-				
-			}else if(bType.equals("Chrome")){
-				 cap = DesiredCapabilities.chrome();
-				 cap.setBrowserName("chrome");
-				 cap.setPlatform(org.openqa.selenium.Platform.WINDOWS);
-			}
-			
-			try {
-				driver = new RemoteWebDriver(new URL("http://localhost:4444/wd/hub"), cap);
-			} catch (Exception e) {
-				// TODO Auto-generated catch block
-				e.printStackTrace();
-			}
-			
+		OR = new Properties();
+		ip = new FileInputStream(System.getProperty("user.dir")+"//src//com//qtpselenium//config/OR.properties");
+		OR.load(ip);
+		APP_LOGS.debug("Loaded Property files successfully");
+		APP_LOGS.debug("Loading XLS Files");
+
+		// xls file
+		PreRequisites = new Xls_Reader(System.getProperty("user.dir")+"//src//com//qtpselenium//xls//PreRequisites.xlsx");
+		Data_Entry_Test_Cases = new Xls_Reader(System.getProperty("user.dir")+"//src//com//qtpselenium//xls//Data_Entry_Test_Cases.xlsx");
+		suiteXls = new Xls_Reader(System.getProperty("user.dir")+"\\src\\com\\qtpselenium\\xls\\Suite.xlsx");
+		programupload = new Xls_Reader(System.getProperty("user.dir")+"\\src\\com\\qtpselenium\\xls\\ProgramUpload.xlsx");
+		dataentrystudents=new Xls_Reader(System.getProperty("user.dir")+"\\src\\com\\qtpselenium\\xls\\data entry students.xlsx");
+		APP_LOGS.debug("Loaded XLS Files successfully");
+		isInitalized=true;
 		}
 		
-		
-		
-		
-		driver.manage().timeouts().implicitlyWait(20, TimeUnit.SECONDS);
-		driver.manage().window().maximize();
-		test.log(LogStatus.INFO, "Browser opened successfully "+ bType);
-
-		
-	}
-
-	public void navigate(String urlKey){
-		test.log(LogStatus.INFO, "Navigating to "+prop.getProperty(urlKey) );
-		System.out.println(envProp.getProperty(urlKey));
-		driver.get(envProp.getProperty(urlKey));
-	}
 	
-	public void click(String locatorKey){
-		test.log(LogStatus.INFO, "Clicking on "+locatorKey);
-		getElement(locatorKey).click();
-		test.log(LogStatus.INFO, "Clicked successfully on "+locatorKey);
-
 	}
-	
-	public void type(String locatorKey,String data){
-		test.log(LogStatus.INFO, "Tying in "+locatorKey+". Data - "+data);
-		getElement(locatorKey).sendKeys(data);
-		test.log(LogStatus.INFO, "Typed successfully in "+locatorKey);
-
-	}
-	// finding element and returning it
-	public WebElement getElement(String locatorKey){
-		WebElement e=null;
-		try{
-		if(locatorKey.endsWith("_id"))
-			e = driver.findElement(By.id(prop.getProperty(locatorKey)));
-		else if(locatorKey.endsWith("_name"))
-			e = driver.findElement(By.name(prop.getProperty(locatorKey)));
-		else if(locatorKey.endsWith("_xpath"))
-			e = driver.findElement(By.xpath(prop.getProperty(locatorKey)));
-		else{
-			reportFailure("Locator not correct - " + locatorKey);
-			Assert.fail("Locator not correct - " + locatorKey);
+	// Webdriver
+	// open a browser if its not opened
+	public void openBrowser(){
+	if(!isBrowserOpened)
+	{
+		if(CONFIG.getProperty("browserType").equals("MOZILLA"))
+		     driver = new FirefoxDriver();
+		else if (CONFIG.getProperty("browserType").equals("IE"))
+			 driver = new InternetExplorerDriver();
+		else if (CONFIG.getProperty("browserType").equals("CHROME"))
+		{
+			System.setProperty("webdriver.chrome.driver", "C:\\selenium\\chromedriver.exe");
+			 driver = new ChromeDriver();
 		}
-		
-		}catch(Exception ex){
-			// fail the test and report the error
-			reportFailure(ex.getMessage());
-			ex.printStackTrace();
-			Assert.fail("Failed the test - "+ex.getMessage());
-		}
-		return e;
+		isBrowserOpened=true;
+		String waitTime=CONFIG.getProperty("default_implicitWait");
+		driver.manage().timeouts().implicitlyWait(Long.parseLong(waitTime), TimeUnit.SECONDS);
 	}
-	/***********************Validations***************************/
-	public boolean verifyTitle(){
-		return false;		
-	}
-	
-	public boolean isElementPresent(String locatorKey){
-		List<WebElement> elementList=null;
-		if(locatorKey.endsWith("_id"))
-			elementList = driver.findElements(By.id(prop.getProperty(locatorKey)));
-		else if(locatorKey.endsWith("_name"))
-			elementList = driver.findElements(By.name(prop.getProperty(locatorKey)));
-		else if(locatorKey.endsWith("_xpath"))
-			elementList = driver.findElements(By.xpath(prop.getProperty(locatorKey)));
-		else{
-			reportFailure("Locator not correct - " + locatorKey);
-			Assert.fail("Locator not correct - " + locatorKey);
-		}
-		
-		if(elementList.size()==0)
-			return false;	
 		else
-			return true;
+		{
+			driver.get(CONFIG.getProperty("testSiteName"));
+		}
+
 	}
 	
-	public boolean verifyText(String locatorKey,String expectedTextKey){
-		String actualText=getElement(locatorKey).getText().trim();
-		String expectedText=prop.getProperty(expectedTextKey);
-		if(actualText.equals(expectedText))
-			return true;
-		else 
-			return false;
+	
+	
+	//Login
+	public void Login(String username, String password)
+	{
+	
+	driver.get(CONFIG.getProperty("testSiteName"));
+    getObject("loginUsername").sendKeys(username);
+    getObject("loginPassword").sendKeys(password);
+    getObject("login_button").click();
+    try
+    {
+    getObject("ep_Selection_Dropdown").sendKeys(CONFIG.getProperty("Current_EP"));
+    }
+    catch (Throwable t)
+    {
+    	
+    }
+	}
+	
+	public void LogOut(){
 		
-	}
-	
-	public void clickAndWait(String locator_clicked,String locator_pres){
-		test.log(LogStatus.INFO, "Clicking and waiting on - "+locator_clicked);
-		int count=5;
-		for(int i=0;i<count;i++){
-			getElement(locator_clicked).click();
-			wait(2);
-			if(isElementPresent(locator_pres))
-				break;
+		homepage();
+		getObject("logout_button").click();
+	    
 		}
+	// close browser
+	public void quitBrowser(){
+		driver.quit();
+		isBrowserOpened=false;
 	}
 	
-	
-	/*****************************Reporting********************************/
-	
-	public void reportPass(String msg){
-		test.log(LogStatus.PASS, msg);
+	public void closeBrowser(){
+		driver.close();
+		isBrowserOpened=false;
 	}
 	
-	public void reportFailure(String msg){
-		test.log(LogStatus.FAIL, msg);
-		takeScreenShot();
-		Assert.fail(msg);
+	public void homepage()
+	{
+		driver.get(CONFIG.getProperty("testSiteName"));
 	}
-	
-	public void takeScreenShot(){
-		// fileName of the screenshot
-		Date d=new Date();
-		String screenshotFile=d.toString().replace(":", "_").replace(" ", "_")+".png";
-		// store screenshot in that file
-		File scrFile = ((TakesScreenshot)driver).getScreenshotAs(OutputType.FILE);
-		try {
-			FileUtils.copyFile(scrFile, new File(System.getProperty("user.dir")+"//screenshots//"+screenshotFile));
-		} catch (IOException e) {
-			// TODO Auto-generated catcsh block
-			e.printStackTrace();
-		}
-		//put screenshot file in reports
-		test.log(LogStatus.INFO,"Screenshot-> "+ test.addScreenCapture(System.getProperty("user.dir")+"//screenshots//"+screenshotFile));
-		
-	}
-	
-	public void acceptAlert(){
-		WebDriverWait wait = new WebDriverWait(driver,5);
-		wait.until(ExpectedConditions.alertIsPresent());
-		test.log(LogStatus.INFO,"Accepting alert");
-		driver.switchTo().alert().accept();
-		driver.switchTo().defaultContent();
-	}
-	
-	public void waitForPageToLoad() {
-		wait(1);
-		JavascriptExecutor js=(JavascriptExecutor)driver;
-		String state = (String)js.executeScript("return document.readyState");
-		
-		while(!state.equals("complete")){
-			wait(2);
-			state = (String)js.executeScript("return document.readyState");
-		}
-	}
-	
-	public void wait(int timeToWaitInSec){
-		try {
-			Thread.sleep(timeToWaitInSec * 1000);
-		} catch (InterruptedException e) {
-			// TODO Auto-generated catch block
-			e.printStackTrace();
-		}
-	}
-	
-	public String getText(String locatorKey){
-		test.log(LogStatus.INFO, "Getting text from "+locatorKey);
-		return getElement(locatorKey).getText();
-
-	}
-	
-	
-	
-	/************************App functions*****************************/
-	
-	public boolean doLogin(String username,String password) {
-		test.log(LogStatus.INFO, "Trying to login with "+ username+","+password);
-		click("loginLink_xpath");
-		wait(1);
-		// wait for page to load
-		waitForPageToLoad();
-		// switch to frame
-		driver.switchTo().frame(0);
-		type("loginid_xpath",username);
-		type("password_xpath",password);
-		click("signinButton_xpath");
-		
-		if(isElementPresent("crmlink_xpath")){
-			test.log(LogStatus.INFO, "Login Success");
-			return true;
-		}
-		else{
-			test.log(LogStatus.INFO, "Login Failed");
-			return false;
-		}
-		
-	}
-	
-	public int getLeadRowNum(String leadName){
-		test.log(LogStatus.INFO, "Finding the lead "+leadName);
-		List<WebElement> leadNames=driver.findElements(By.xpath(prop.getProperty("leadNamesCol_xpath")));
-		for(int i=0;i<leadNames.size();i++){
-			System.out.println(leadNames.get(i).getText());
-			if(leadNames.get(i).getText().trim().equals(leadName)){
-				test.log(LogStatus.INFO, "Lead found in row num "+(i+1));
-				return (i+1);
-			}
-		}
-		test.log(LogStatus.INFO, "Lead not found ");
-		return -1;
-	}
-	
-	public void clickOnLead(String leadName){
-		test.log(LogStatus.INFO, "Clicking the lead "+leadName);
-		int rNum=getLeadRowNum(leadName);
-		if(rNum==-1)
-			reportFailure("Lead not found "+leadName );
-		driver.findElement(By.xpath(prop.getProperty("leadpart1_xpath")+rNum+prop.getProperty("leadpart2_xpath"))).click();
-
-	}
-	
-	public void selectDate(String d){
-		test.log(LogStatus.INFO, "Selecting the date "+d);
-		// convert the string date(input) in date object
-		click("dateTextField_xpath");
-		SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy");
-		try {
-			Date dateTobeSelected = sdf.parse(d);
-			Date currentDate = new Date();
-			sdf = new SimpleDateFormat("MMMM");
-			String monthToBeSelected=sdf.format(dateTobeSelected);
-			sdf = new SimpleDateFormat("yyyy");
-			String yearToBeSelected=sdf.format(dateTobeSelected);
-			sdf = new SimpleDateFormat("d");
-			String dayToBeSelected=sdf.format(dateTobeSelected);
-			//June 2016
-			String monthYearToBeSelected=monthToBeSelected+" "+yearToBeSelected;
-			
-			while(true){
-				if(currentDate.compareTo(dateTobeSelected)==1){
-					//back
-					click("back_xpath");
-				}else if(currentDate.compareTo(dateTobeSelected)==-1){
-					//front
-					click("forward_xpath");
-				}
-				
-				if(monthYearToBeSelected.equals(getText("monthYearDisplayed_xpath"))){
-					break;
-				}
-				
-				
-			}
-			driver.findElement(By.xpath("//td[text()='"+dayToBeSelected+"']")).click();
-			test.log(LogStatus.INFO, "Date Selection Successful "+d);
-
-			
-			
-		} catch (ParseException e) {
-			// TODO Auto-generated catch block
-			e.printStackTrace();
-		}
-	}
-	
-}
-
-
-XLs_Reader:
-
-package com.qtpselenium.util;
-
-
-
-import org.apache.poi.hssf.usermodel.HSSFCellStyle;
-import org.apache.poi.hssf.usermodel.HSSFDateUtil;
-import org.apache.poi.hssf.usermodel.HSSFHyperlink;
-import org.apache.poi.hssf.util.HSSFColor;
-import org.apache.poi.ss.usermodel.Cell;
-import org.apache.poi.ss.usermodel.CellStyle;
-
-import org.apache.poi.ss.usermodel.IndexedColors;
-import org.apache.poi.xssf.usermodel.*;
-
-
-import java.io.*;
-import java.util.Calendar;
-
-
-public class Xls_Reader {
-	public static String filename = System.getProperty("user.dir")+"\\src\\config\\testcases\\TestData.xlsx";
-	public  String path;
-	public  FileInputStream fis = null;
-	public  FileOutputStream fileOut =null;
-	private XSSFWorkbook workbook = null;
-	private XSSFSheet sheet = null;
-	private XSSFRow row   =null;
-	private XSSFCell cell = null;
-	
-	public Xls_Reader(String path) {
-		
-		this.path=path;
-		try {
-			fis = new FileInputStream(path);
-			workbook = new XSSFWorkbook(fis);
-			sheet = workbook.getSheetAt(0);
-			fis.close();
-		} catch (Exception e) {
-			// TODO Auto-generated catch block
-			e.printStackTrace();
-		} 
-		
-	}
-	// returns the row count in a sheet
-	public int getRowCount(String sheetName){
-		int index = workbook.getSheetIndex(sheetName);
-		if(index==-1)
-			return 0;
-		else{
-		sheet = workbook.getSheetAt(index);
-		int number=sheet.getLastRowNum()+1;
-		return number;
-		}
-		
-	}
-	
-	// returns the data from a cell
-	public String getCellData(String sheetName,String colName,int rowNum){
+	// compare titles
+	public boolean compareTitle(String expectedVal){
 		try{
-			if(rowNum <=0)
-				return "";
-		
-		int index = workbook.getSheetIndex(sheetName);
-		int col_Num=-1;
-		if(index==-1)
-			return "";
-		
-		sheet = workbook.getSheetAt(index);
-		row=sheet.getRow(0);
-		for(int i=0;i<row.getLastCellNum();i++){
-			//System.out.println(row.getCell(i).getStringCellValue().trim());
-			if(row.getCell(i).getStringCellValue().trim().equals(colName.trim()))
-				col_Num=i;
-		}
-		if(col_Num==-1)
-			return "";
-		
-		sheet = workbook.getSheetAt(index);
-		row = sheet.getRow(rowNum-1);
-		if(row==null)
-			return "";
-		cell = row.getCell(col_Num);
-		
-		if(cell==null)
-			return "";
-		//System.out.println(cell.getCellType());
-		if(cell.getCellType()==Cell.CELL_TYPE_STRING)
-			  return cell.getStringCellValue();
-		else if(cell.getCellType()==Cell.CELL_TYPE_NUMERIC || cell.getCellType()==Cell.CELL_TYPE_FORMULA ){
-			  
-			  String cellText  = String.valueOf(cell.getNumericCellValue());
-			  if (HSSFDateUtil.isCellDateFormatted(cell)) {
-		           // format in form of M/D/YY
-				  double d = cell.getNumericCellValue();
-
-				  Calendar cal =Calendar.getInstance();
-				  cal.setTime(HSSFDateUtil.getJavaDate(d));
-		            cellText =
-		             (String.valueOf(cal.get(Calendar.YEAR))).substring(2);
-		           cellText = cal.get(Calendar.DAY_OF_MONTH) + "/" +
-		                      cal.get(Calendar.MONTH)+1 + "/" + 
-		                      cellText;
-		           
-		           //System.out.println(cellText);
-
-		         }
-
-			  
-			  
-			  return cellText;
-		  }else if(cell.getCellType()==Cell.CELL_TYPE_BLANK)
-		      return ""; 
-		  else 
-			  return String.valueOf(cell.getBooleanCellValue());
-		
-		}
-		catch(Exception e){
-			
-			e.printStackTrace();
-			return "row "+rowNum+" or column "+colName +" does not exist in xls";
-		}
-	}
-	
-	// returns the data from a cell
-	public String getCellData(String sheetName,int colNum,int rowNum){
-		try{
-			if(rowNum <=0)
-				return "";
-		
-		int index = workbook.getSheetIndex(sheetName);
-
-		if(index==-1)
-			return "";
-		
-	
-		sheet = workbook.getSheetAt(index);
-		row = sheet.getRow(rowNum-1);
-		if(row==null)
-			return "";
-		cell = row.getCell(colNum);
-		if(cell==null)
-			return "";
-		
-	  if(cell.getCellType()==Cell.CELL_TYPE_STRING)
-		  return cell.getStringCellValue();
-	  else if(cell.getCellType()==Cell.CELL_TYPE_NUMERIC || cell.getCellType()==Cell.CELL_TYPE_FORMULA ){
-		  
-		  String cellText  = String.valueOf(cell.getNumericCellValue());
-		  if (HSSFDateUtil.isCellDateFormatted(cell)) {
-	           // format in form of M/D/YY
-			  double d = cell.getNumericCellValue();
-
-			  Calendar cal =Calendar.getInstance();
-			  cal.setTime(HSSFDateUtil.getJavaDate(d));
-	            cellText =
-	             (String.valueOf(cal.get(Calendar.YEAR))).substring(2);
-	           cellText = cal.get(Calendar.MONTH)+1 + "/" +
-	                      cal.get(Calendar.DAY_OF_MONTH) + "/" +
-	                      cellText;
-	           
-	          // System.out.println(cellText);
-
-	         }
-
-		  
-		  
-		  return cellText;
-	  }else if(cell.getCellType()==Cell.CELL_TYPE_BLANK)
-	      return "";
-	  else 
-		  return String.valueOf(cell.getBooleanCellValue());
-		}
-		catch(Exception e){
-			
-			e.printStackTrace();
-			return "row "+rowNum+" or column "+colNum +" does not exist  in xls";
-		}
-	}
-	
-	// returns true if data is set successfully else false
-	public boolean setCellData(String sheetName,String colName,int rowNum, String data){
-		try{
-		fis = new FileInputStream(path); 
-		workbook = new XSSFWorkbook(fis);
-
-		if(rowNum<=0)
-			return false;
-		
-		int index = workbook.getSheetIndex(sheetName);
-		int colNum=-1;
-		if(index==-1)
-			return false;
-		
-		
-		sheet = workbook.getSheetAt(index);
-		
-
-		row=sheet.getRow(0);
-		for(int i=0;i<row.getLastCellNum();i++){
-			//System.out.println(row.getCell(i).getStringCellValue().trim());
-			if(row.getCell(i).getStringCellValue().trim().equals(colName))
-				colNum=i;
-		}
-		if(colNum==-1)
-			return false;
-
-		sheet.autoSizeColumn(colNum); 
-		row = sheet.getRow(rowNum-1);
-		if (row == null)
-			row = sheet.createRow(rowNum-1);
-		
-		cell = row.getCell(colNum);	
-		if (cell == null)
-	        cell = row.createCell(colNum);
-
-	    // cell style
-	    //CellStyle cs = workbook.createCellStyle();
-	    //cs.setWrapText(true);
-	    //cell.setCellStyle(cs);
-	    cell.setCellValue(data);
-
-	    fileOut = new FileOutputStream(path);
-
-		workbook.write(fileOut);
-
-	    fileOut.close();	
-
-		}
-		catch(Exception e){
-			e.printStackTrace();
-			return false;
-		}
-		return true;
-	}
-	
-	
-	// returns true if data is set successfully else false
-	public boolean setCellData(String sheetName,String colName,int rowNum, String data,String url){
-		//System.out.println("setCellData setCellData******************");
-		try{
-		fis = new FileInputStream(path); 
-		workbook = new XSSFWorkbook(fis);
-
-		if(rowNum<=0)
-			return false;
-		
-		int index = workbook.getSheetIndex(sheetName);
-		int colNum=-1;
-		if(index==-1)
-			return false;
-		
-		
-		sheet = workbook.getSheetAt(index);
-		//System.out.println("A");
-		row=sheet.getRow(0);
-		for(int i=0;i<row.getLastCellNum();i++){
-			//System.out.println(row.getCell(i).getStringCellValue().trim());
-			if(row.getCell(i).getStringCellValue().trim().equalsIgnoreCase(colName))
-				colNum=i;
-		}
-		
-		if(colNum==-1)
-			return false;
-		sheet.autoSizeColumn(colNum); //ashish
-		row = sheet.getRow(rowNum-1);
-		if (row == null)
-			row = sheet.createRow(rowNum-1);
-		
-		cell = row.getCell(colNum);	
-		if (cell == null)
-	        cell = row.createCell(colNum);
-			
-	    cell.setCellValue(data);
-	    XSSFCreationHelper createHelper = workbook.getCreationHelper();
-
-	    //cell style for hyperlinks
-	    //by default hypelrinks are blue and underlined
-	    CellStyle hlink_style = workbook.createCellStyle();
-	    XSSFFont hlink_font = workbook.createFont();
-	    hlink_font.setUnderline(XSSFFont.U_SINGLE);
-	    hlink_font.setColor(IndexedColors.BLUE.getIndex());
-	    hlink_style.setFont(hlink_font);
-	    //hlink_style.setWrapText(true);
-
-	    XSSFHyperlink link = createHelper.createHyperlink(XSSFHyperlink.LINK_FILE);
-	    link.setAddress(url);
-	    cell.setHyperlink(link);
-	    cell.setCellStyle(hlink_style);
-	      
-	    fileOut = new FileOutputStream(path);
-		workbook.write(fileOut);
-
-	    fileOut.close();	
-
-		}
-		catch(Exception e){
-			e.printStackTrace();
-			return false;
-		}
-		return true;
-	}
-	
-	
-	
-	// returns true if sheet is created successfully else false
-	public boolean addSheet(String  sheetname){		
-		
-		FileOutputStream fileOut;
-		try {
-			 workbook.createSheet(sheetname);	
-			 fileOut = new FileOutputStream(path);
-			 workbook.write(fileOut);
-		     fileOut.close();		    
-		} catch (Exception e) {			
-			e.printStackTrace();
-			return false;
-		}
-		return true;
-	}
-	
-	// returns true if sheet is removed successfully else false if sheet does not exist
-	public boolean removeSheet(String sheetName){		
-		int index = workbook.getSheetIndex(sheetName);
-		if(index==-1)
-			return false;
-		
-		FileOutputStream fileOut;
-		try {
-			workbook.removeSheetAt(index);
-			fileOut = new FileOutputStream(path);
-			workbook.write(fileOut);
-		    fileOut.close();		    
-		} catch (Exception e) {			
-			e.printStackTrace();
-			return false;
-		}
-		return true;
-	}
-	// returns true if column is created successfully
-	public boolean addColumn(String sheetName,String colName){
-		//System.out.println("**************addColumn*********************");
-		
-		try{				
-			fis = new FileInputStream(path); 
-			workbook = new XSSFWorkbook(fis);
-			int index = workbook.getSheetIndex(sheetName);
-			if(index==-1)
+			Assert.assertEquals(driver.getTitle() , expectedVal   );
+			}catch(Throwable t){
+				ErrorUtil.addVerificationFailure(t);			
+				APP_LOGS.debug("Titles do not match");
 				return false;
-			
-		XSSFCellStyle style = workbook.createCellStyle();
-		style.setFillForegroundColor(HSSFColor.GREY_40_PERCENT.index);
-		style.setFillPattern(HSSFCellStyle.SOLID_FOREGROUND);
-		
-		sheet=workbook.getSheetAt(index);
-		
-		row = sheet.getRow(0);
-		if (row == null)
-			row = sheet.createRow(0);
-		
-		//cell = row.getCell();	
-		//if (cell == null)
-		//System.out.println(row.getLastCellNum());
-		if(row.getLastCellNum() == -1)
-			cell = row.createCell(0);
-		else
-			cell = row.createCell(row.getLastCellNum());
-	        
-	        cell.setCellValue(colName);
-	        cell.setCellStyle(style);
-	        
-	        fileOut = new FileOutputStream(path);
-			workbook.write(fileOut);
-		    fileOut.close();		    
-
-		}catch(Exception e){
-			e.printStackTrace();
-			return false;
-		}
-		
-		return true;
-		
-		
-	}
-	// removes a column and all the contents
-	public boolean removeColumn(String sheetName, int colNum) {
-		try{
-		if(!isSheetExist(sheetName))
-			return false;
-		fis = new FileInputStream(path); 
-		workbook = new XSSFWorkbook(fis);
-		sheet=workbook.getSheet(sheetName);
-		XSSFCellStyle style = workbook.createCellStyle();
-		style.setFillForegroundColor(HSSFColor.GREY_40_PERCENT.index);
-		XSSFCreationHelper createHelper = workbook.getCreationHelper();
-		style.setFillPattern(HSSFCellStyle.NO_FILL);
-		
-	    
-	
-		for(int i =0;i<getRowCount(sheetName);i++){
-			row=sheet.getRow(i);	
-			if(row!=null){
-				cell=row.getCell(colNum);
-				if(cell!=null){
-					cell.setCellStyle(style);
-					row.removeCell(cell);
-				}
 			}
-		}
-		fileOut = new FileOutputStream(path);
-		workbook.write(fileOut);
-	    fileOut.close();
-		}
-		catch(Exception e){
-			e.printStackTrace();
-			return false;
-		}
 		return true;
-		
 	}
-  // find whether sheets exists	
-	public boolean isSheetExist(String sheetName){
-		int index = workbook.getSheetIndex(sheetName);
-		if(index==-1){
-			index=workbook.getSheetIndex(sheetName.toUpperCase());
-				if(index==-1)
+	// compaerStrings
+	// compare titles
+		public boolean compareNumbers(int expectedVal, int actualValue){
+			try{
+				Assert.assertEquals(actualValue,expectedVal   );
+				}catch(Throwable t){
+					ErrorUtil.addVerificationFailure(t);			
+					APP_LOGS.debug("Values do not match");
 					return false;
-				else
-					return true;
-		}
-		else
-			return true;
-	}
-	
-	// returns number of columns in a sheet	
-	public int getColumnCount(String sheetName){
-		// check if sheet exists
-		if(!isSheetExist(sheetName))
-		 return -1;
-		
-		sheet = workbook.getSheet(sheetName);
-		row = sheet.getRow(0);
-		
-		if(row==null)
-			return -1;
-		
-		return row.getLastCellNum();
-		
-		
-		
-	}
-	//String sheetName, String testCaseName,String keyword ,String URL,String message
-	public boolean addHyperLink(String sheetName,String screenShotColName,String testCaseName,int index,String url,String message){
-		//System.out.println("ADDING addHyperLink******************");
-		
-		url=url.replace('\\', '/');
-		if(!isSheetExist(sheetName))
-			 return false;
-		
-	    sheet = workbook.getSheet(sheetName);
-	    
-	    for(int i=2;i<=getRowCount(sheetName);i++){
-	    	if(getCellData(sheetName, 0, i).equalsIgnoreCase(testCaseName)){
-	    		//System.out.println("**caught "+(i+index));
-	    		setCellData(sheetName, screenShotColName, i+index, message,url);
-	    		break;
-	    	}
-	    }
-
-
-		return true; 
-	}
-	public int getCellRowNum(String sheetName,String colName,String cellValue){
-		
-		for(int i=2;i<=getRowCount(sheetName);i++){
-	    	if(getCellData(sheetName,colName , i).equalsIgnoreCase(cellValue)){
-	    		return i;
-	    	}
-	    }
-		return -1;
-		
-	}
-		
-	// to run this on stand alone
-	public static void main(String arg[]) throws IOException{
-		
-		//System.out.println(filename);
-		Xls_Reader datatable = null;
-		
-
-			 datatable = new Xls_Reader("H:\\Student_Selenium_Workspaces\\Framework_Weekend\\src\\Framework_XL_Files\\Controller.xlsx");
-				for(int col=0 ;col< datatable.getColumnCount("TC5"); col++){
-					System.out.println(datatable.getCellData("TC5", col, 1));
 				}
+			return true;
+		}
+		
+		public boolean checkElementPresence(String xpathKey){
+			int count =driver.findElements(By.xpath(OR.getProperty(xpathKey))).size();
+			
+			try{
+			Assert.assertTrue(count>0, "No element present");
+			}catch(Throwable t){
+				ErrorUtil.addVerificationFailure(t);			
+				APP_LOGS.debug("No element present");
+				return false;
+			}
+			return true;
+		}
+		// your own functions
+		// getObjectByID(String id)
+		
+		public WebElement getObject(String xpathKey){
+			
+			try{
+			WebElement x = driver.findElement(By.xpath(OR.getProperty(xpathKey)));
+			return x;
+			}catch(Throwable t){
+				// report error
+				ErrorUtil.addVerificationFailure(t);			
+				APP_LOGS.debug("Cannot find object with key -- " +xpathKey);
+				return null;
+			}
+			
+		}
+		
+		
+		public String Program(Xls_Reader a, int i)
+		{
+			
+			return a.getCellData("Programs Layout", 0, i);
+			
+		}
+		
+		public String SchoolDBN(Xls_Reader a, int j)
+		{
+			
+			return a.getCellData("Programs Layout", 3, j);
+			
+		}
+		public void capturescreenshot(String filename) throws IOException{
+			File scrFile = ((TakesScreenshot)driver).getScreenshotAs(OutputType.FILE);
+		    FileUtils.copyFile(scrFile, new File(System.getProperty("user.dir")+"\\screenshots\\"+filename+".jpg"));
+		    
+
+		}
+			
+		public String MainWindow()
+		{
+			
+			Set<String> s = driver.getWindowHandles();
+			Iterator<String> it = s.iterator();	
+		
+		String Main = it.next(); //k = 0
+		
+		
+			return Main;
+		
+		}
+		
+		public String SubWindow()
+		{
+			
+			Set<String> s = driver.getWindowHandles();
+			Iterator<String> it = s.iterator();	
+		     it.next();
+		String Sub = it.next(); //k = 0
+	
+			return Sub;
+		
+		}
+		
+		public String ProgramPCL()
+		{
+			String a = "https://s8.semsnycdoe.com/sems/kEnrollmentProcessPcl.do?pcd=" ;
+		    String b = "&grd=-2";
+		    return (a+program_name()+b);
+		}
+	
+		public void ConfigureSchoolUser()
+		{
+			String School_DBN=SchoolDBN(programupload,4);
+			driver.findElement(By.name("enrollmentProcess")).sendKeys(CONFIG.getProperty("Current_EP"));
+			driver.findElement(By.name("schoolDbnOrName")).sendKeys(School_DBN);
+			driver.findElement(By.name("schoolDbnOrName")).sendKeys(Keys.ENTER);
+			driver.findElement(By.xpath("//*[@id='school']")).click();
+			driver.findElement(By.xpath("//*[@alt='Save']")).click();
+			
+		}
+	
+	
+	public void Alerts()
+	{
+		Alert alert_name = driver.switchTo().alert();
+		alert_name.accept();
+	}
+	
+	public String program_name(){
+		
+		return Program(programupload,4);
+		
+	}
+
+	public void NewStd()
+	{
+		getObject("OSIS").sendKeys("99999999999");
+		getObject("OSIS").sendKeys(Keys.ENTER);
+		getObject("NewSubmit").click();
+			
+	}
+	
+	public void Sib_Mul_Search()
+	{
+		getObject("OSIS").sendKeys("8888");
+		getObject("StdFirstName").sendKeys("aa");
+		getObject("StdLastName").sendKeys("a");
+		getObject("StdLastName").sendKeys(Keys.ENTER); 
 	}
 	
 	
-}
+    public String WLPCL(){
+    	String link = "https://s8.semsnycdoe.com/sems/waitlistInfo.action?pcd=TESTDEMOA&grd=-2&pclfid=&tab=&snapShot=false" ;
+		return link ;
+    }
+    
+    public void studentCount(List<WebElement> PrintDropdown, int std) throws InterruptedException
+	 {
+		 for(int i=0;i<=std;i++)
+		 {
+		 String print1= "//*[@id='dataList";
+		 String print2= ".dataFields9.data1']";
+		 driver.findElement(By.xpath(print1+i+print2)).click();
+		 }
+		
+		 for (int j=1; j<PrintDropdown.size();j++)
+			{	
+			 PrintDropdown.get(j).click();
+			 Actions action = new Actions(driver);
+			 WebElement printclick = driver.findElement(By.xpath("//*[@id='headerTable']/tbody/tr/td/table/tbody/tr[2]/td/table/tbody/tr[2]/td/table/tbody/tr[2]/td/table/tbody/tr/td[1]/table/tbody/tr/td[2]/a"));	
+			Thread.sleep(10000);
+			action.moveToElement(printclick).click().perform();
+			
+		 if (j==2 || j==4)
+			{
+			 WebDriverWait wait = new WebDriverWait(driver, 15, 100) ;
+			 try
+			 {
+			 Thread.sleep(10000);
+			 Alert alert = driver.switchTo().alert();
+			 alert.dismiss();
+			 driver.switchTo().defaultContent();
+			}
+		      catch (Throwable t)
+			 {
+		    	  System.out.println("PDF pop up not displayed");
+			 }
+			}
+			}
+		
+	 }		
+    
+    public String DataentryURL(){
+    	String Std = driver.findElement(By.xpath("//*[@id='rightTableId']/tbody/tr[1]/td[4]")).getText();
+    	String URL1 = "https://s8.semsnycdoe.com/sems/viewKStudentApp.do?osisId=";
+        String URL2 = "&programCode=TESTDEMOA&grade=-2" ;
+    	
+    	return (URL1+Std+URL2);
+    }
+	}
 
-TestListenerAdaptor:
-
+TestsListenerAdapter:
 package com.qtpselenium.listener;
 import java.util.List;
 
@@ -946,3 +408,287 @@ public class TestsListenerAdapter implements IInvokedMethodListener {
 	public void beforeInvocation(IInvokedMethod arg0, ITestResult arg1) {}
  
 }
+
+TestCase1:
+
+package com.qtpselenium.suite.Data_Entry_Test_Cases;
+
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+import org.openqa.selenium.By;
+import org.openqa.selenium.Keys;
+import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebElement;
+import org.openqa.selenium.chrome.ChromeDriver;
+import org.testng.SkipException;
+import org.testng.annotations.AfterMethod;
+import org.testng.annotations.AfterTest;
+import org.testng.annotations.BeforeTest;
+import org.testng.annotations.Test;
+
+import com.qtpselenium.util.TestUtil;
+
+
+public class DataEntryCase1 extends TestSuiteBase{
+	static boolean fail=false;
+	static boolean isTestPass=true;
+	static int count =-1;
+	
+	
+	@Test
+	public void CreatingNew_Std() {
+		
+		
+		Login(CONFIG.getProperty("schoolUsername") , CONFIG.getProperty("schoolPassword")) ;
+		driver.manage().timeouts().implicitlyWait(30, TimeUnit.SECONDS);
+		driver.get(ProgramPCL());
+	    getObject("addStd_PCL").click();
+	    driver.switchTo().window(SubWindow());
+	    NewStd();
+	    driver.switchTo().window(MainWindow());
+	    
+	    //Creation of Students:
+	    for (int j = 2 ; j<=dataentrystudents.getRowCount("data"); j++)
+		{
+		for (int i = 0; i<dataentrystudents.getColumnCount("Data"); i++)
+		{
+		                                
+		driver.findElement(By.xpath(dataentrystudents.getCellData("Data",i, 1))).sendKeys(dataentrystudents.getCellData("Data", i, j));
+		}
+		getObject("DE_Submit").click();
+		
+		driver.get(ProgramPCL());
+	    getObject("addStd_PCL").click();
+	    driver.switchTo().window(SubWindow());
+	    NewStd();
+	    
+	    driver.switchTo().window(MainWindow());
+	
+		}
+	
+	}	
+	@AfterMethod
+	public void reportDataSetResult(){
+		if(fail){
+			isTestPass=false;
+			TestUtil.reportDataSetResult(Data_Entry_Test_Cases, this.getClass().getSimpleName(), count+2, "FAIL");
+		}
+		else
+			TestUtil.reportDataSetResult(Data_Entry_Test_Cases, this.getClass().getSimpleName(), count+2, "PASS");
+
+		fail=false;
+	}
+
+	@AfterTest
+	public void reportTestResult(){
+		if(isTestPass)
+			TestUtil.reportDataSetResult(Data_Entry_Test_Cases, "Test Cases", TestUtil.getRowNum(Data_Entry_Test_Cases,this.getClass().getSimpleName()), "PASS");
+		else
+			TestUtil.reportDataSetResult(Data_Entry_Test_Cases, "Test Cases", TestUtil.getRowNum(Data_Entry_Test_Cases,this.getClass().getSimpleName()), "FAIL");
+	
+	}
+	}
+
+Test Case2:
+
+package com.qtpselenium.suite.PreRequisites;
+
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+import org.openqa.selenium.By;
+import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebElement;
+import org.openqa.selenium.chrome.ChromeDriver;
+import org.openqa.selenium.firefox.FirefoxDriver;
+import org.openqa.selenium.support.ui.Select;
+import org.openqa.selenium.support.ui.WebDriverWait;
+import org.testng.Assert;
+import org.testng.SkipException;
+import org.testng.annotations.AfterMethod;
+import org.testng.annotations.AfterTest;
+import org.testng.annotations.BeforeTest;
+import org.testng.annotations.Test;
+
+import com.qtpselenium.suite.Data_Entry_Test_Cases.TestSuiteBase;
+import com.qtpselenium.util.TestUtil;
+
+public class PreReqA_Current_Round extends TestSuiteBase {
+	static boolean fail=false;
+	static boolean isTestPass=true;
+	static int count=-1;
+	
+		@Test
+		public void Roundcheck()
+		{
+			//Login
+			openBrowser();
+			Login(CONFIG.getProperty("adminUsername") , CONFIG.getProperty("adminPassword")) ;
+			driver.manage().timeouts().implicitlyWait(30, TimeUnit.SECONDS);
+		
+		driver.findElement(By.linkText("Enrollment Process Management")).click();
+		getObject("ep_Management").sendKeys(CONFIG.getProperty("Current_EP"));
+		
+		//Verification of Current Round as Round 2
+		WebDriverWait Wait = new WebDriverWait (driver,10);
+		List<WebElement> Headers = driver.findElements(By.className("normalTabStyle"));
+		Headers.get(2).click();
+	
+		String CurrentRound = new Select (getObject("current_Round")).getFirstSelectedOption().getText();
+		
+		if(! CurrentRound.equals("Round 2"))
+		{
+			System.out.println("PreK R1 Round 1 is selected, please update to Round 2");
+		}
+		
+		else
+		{
+			System.out.println("PreK R1 Round 2 is selected");
+		}
+		
+		 }
+
+		@AfterMethod
+		public void reportDataSetResult(){
+			if(fail){
+				isTestPass=false;
+				TestUtil.reportDataSetResult(PreRequisites, this.getClass().getSimpleName(), count+2, "FAIL");
+			}
+			else
+				TestUtil.reportDataSetResult(PreRequisites, this.getClass().getSimpleName(), count+2, "PASS");
+	
+			fail=false;
+		}
+			
+		@AfterTest
+		public void reportTestResult(){
+			if(isTestPass)
+				TestUtil.reportDataSetResult(PreRequisites, "Test Cases", TestUtil.getRowNum(Data_Entry_Test_Cases,this.getClass().getSimpleName()), "PASS");
+			else
+				TestUtil.reportDataSetResult(PreRequisites, "Test Cases", TestUtil.getRowNum(Data_Entry_Test_Cases,this.getClass().getSimpleName()), "FAIL");
+		
+		}	
+}
+
+UploadTestcase:
+
+package com.qtpselenium.suite.PreRequisites;
+
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+import org.openqa.selenium.By;
+import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebElement;
+import org.openqa.selenium.chrome.ChromeDriver;
+import org.openqa.selenium.firefox.FirefoxDriver;
+import org.openqa.selenium.support.ui.ExpectedConditions;
+import org.openqa.selenium.support.ui.WebDriverWait;
+import org.testng.SkipException;
+import org.testng.annotations.AfterMethod;
+import org.testng.annotations.AfterTest;
+import org.testng.annotations.BeforeTest;
+import org.testng.annotations.Test;
+
+import com.qtpselenium.suite.Data_Entry_Test_Cases.TestSuiteBase;
+import com.qtpselenium.util.TestUtil;
+
+public class PreReqB_ProgramUpload extends TestSuiteBase{
+	static boolean fail=false;
+	static boolean isTestPass=true;
+	static int count = -1;
+		
+	@Test
+	public void ProgramUpload() {
+	
+		driver.manage().timeouts().implicitlyWait(30, TimeUnit.SECONDS);
+		
+		List<WebElement> Headers = driver.findElements(By.className("normalTabStyle"));	
+		Headers.get(2).click();
+		getObject("program_Upload").sendKeys(CONFIG.getProperty("programUploadPath"));
+		getObject("program_Upload_Submit").click();
+		
+		WebDriverWait Wait = new WebDriverWait (driver,60);
+		Wait.until(ExpectedConditions.visibilityOfElementLocated(By.className("text_01")));
+		System.out.println("Program Uploaded Successfully");
+	
+		
+	}
+	
+	@AfterMethod
+	public void reportDataSetResult(){
+		if(fail){
+			isTestPass=false;
+			TestUtil.reportDataSetResult(PreRequisites, this.getClass().getSimpleName(), count+2, "FAIL");
+		}
+		else
+			TestUtil.reportDataSetResult(PreRequisites, this.getClass().getSimpleName(), count+2, "PASS");
+
+		fail=false;
+	}
+	
+	@AfterTest
+	public void reportTestResult(){
+		if(isTestPass)
+			TestUtil.reportDataSetResult(PreRequisites, "Test Cases", TestUtil.getRowNum(PreRequisites,this.getClass().getSimpleName()), "PASS");
+		else
+			TestUtil.reportDataSetResult(PreRequisites, "Test Cases", TestUtil.getRowNum(PreRequisites,this.getClass().getSimpleName()), "FAIL");
+	
+	}
+}
+
+TestNG:
+
+<!DOCTYPE suite SYSTEM "http://testng.org/testng-1.0.dtd" >
+
+<suite name="My suite">
+<listeners>
+    <listener class-name="com.qtpselenium.listener.TestsListenerAdapter" />
+</listeners>
+  <suite-files>
+  
+   <suite-file path="./PreRequisites.xml" />
+   <suite-file path="./Data_Entry_Test_Cases.xml" />
+   
+  </suite-files>
+</suite>
+
+Prerequisite XML:
+<!DOCTYPE suite SYSTEM "http://testng.org/testng-1.0.dtd">
+<suite name="PreRequisites">
+
+
+
+
+<test name="PreReqA_Current_Round">
+    <classes>
+        <class name="com.qtpselenium.suite.PreRequisites.PreReqA_Current_Round" ></class>  
+    </classes>
+</test>
+
+<test name="PreReqB_ProgramUpload">
+    <classes>
+        <class name="com.qtpselenium.suite.PreRequisites.PreReqB_ProgramUpload" ></class>  
+    </classes>
+</test>
+
+<test name="PreReqC_Permissions">
+    <classes>
+        <class name="com.qtpselenium.suite.PreRequisites.PreReqC_Permissions" ></class>  
+    </classes>
+</test>
+
+<test name="PreReqD_ConfigureSchooluser">
+    <classes>
+        <class name="com.qtpselenium.suite.PreRequisites.PreReqD_ConfigureSchooluser" ></class>  
+    </classes>
+</test>
+
+<test name="PreReqE_PCLConfig_WLConfig">
+    <classes>
+        <class name="com.qtpselenium.suite.PreRequisites.PreReqE_PCLConfig_WLConfig" ></class>  
+    </classes>
+</test>
+
+</suite>
